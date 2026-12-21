@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
 import { sendLeadLog } from "@/lib/lead-log";
+import { parseTelegramChatIds, sendTelegramMessage } from "@/lib/telegram";
 
 type TurnstileResult = { success?: boolean; action?: string; hostname?: string };
 
@@ -21,9 +22,9 @@ export async function POST(req: NextRequest) {
     return failure(message, status);
   };
   const botToken = process.env.TELEGRAM_BOT_TOKEN;
-  const chatId = process.env.TELEGRAM_CHAT_ID;
+  const chatIds = parseTelegramChatIds(process.env.TELEGRAM_CHAT_ID);
   const secret = process.env.TURNSTILE_SECRET_KEY;
-  if (!botToken || !chatId || !secret) {
+  if (!botToken || !chatIds.length || !secret) {
     return fail("Сервис временно недоступен. Попробуйте позже.", 503, "configuration", "error");
   }
 
@@ -87,22 +88,11 @@ export async function POST(req: NextRequest) {
     `🆔 ${id}`,
   ].filter(Boolean).join("\n");
 
-  try {
-    const res = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ chat_id: chatId, text }),
-      signal: AbortSignal.timeout(10000),
-    });
-    if (!res.ok) {
-      console.error("Telegram send failed", res.status);
-      return fail("Не удалось отправить заявку. Попробуйте позже.", 502, "telegram_failed", "error", "passed");
-    }
-  } catch {
-    console.error("Telegram request failed");
+  const { sent, failed } = await sendTelegramMessage(botToken, chatIds, text);
+  if (!sent) {
     return fail("Не удалось отправить заявку. Попробуйте позже.", 502, "telegram_failed", "error", "passed");
   }
 
-  await sendLeadLog(req, { id, outcome: "sent", reason: "sent", turnstile: "passed" });
+  await sendLeadLog(req, { id, outcome: "sent", reason: failed ? "telegram_partial" : "sent", turnstile: "passed" });
   return NextResponse.json({ ok: true });
 }
