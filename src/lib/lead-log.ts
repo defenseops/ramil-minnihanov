@@ -24,6 +24,7 @@ const reasons: Record<string, string> = {
   turnstile_unavailable: "Cloudflare недоступен",
   configuration: "Сервис не настроен",
   telegram_failed: "Не удалось отправить заявку в основной чат",
+  telegram_partial: "Заявка доставлена не всем получателям Telegram",
 };
 
 function clientDetails(req: Request) {
