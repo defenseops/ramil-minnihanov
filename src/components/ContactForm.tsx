@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import TurnstileWidget from "./TurnstileWidget";
 
 type Status = "idle" | "loading" | "success" | "error";
 
@@ -120,18 +121,22 @@ export default function ContactForm() {
   const [business, setBusiness] = useState("");
   const [service, setService] = useState("");
   const [status, setStatus] = useState<Status>("idle");
+  const [errorMessage, setErrorMessage] = useState("");
+  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
+  const [widgetVersion, setWidgetVersion] = useState(0);
 
-  const canSubmit = name.trim() && phone.trim();
+  const canSubmit = name.trim() && phone.trim() && turnstileToken;
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!canSubmit) return;
+    if (!canSubmit || status === "loading") return;
     setStatus("loading");
+    setErrorMessage("");
     try {
       const res = await fetch("/api/send-telegram", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: name.trim(), phone: phone.trim(), business: business.trim(), service }),
+        body: JSON.stringify({ name: name.trim(), phone: phone.trim(), business: business.trim(), service, turnstileToken }),
       });
       if (res.ok) {
         setStatus("success");
@@ -140,10 +145,16 @@ export default function ContactForm() {
         setBusiness("");
         setService("");
       } else {
+        const result = await res.json().catch(() => null);
+        setErrorMessage(typeof result?.error === "string" ? result.error : "Не удалось отправить заявку. Попробуйте ещё раз.");
         setStatus("error");
       }
     } catch {
+      setErrorMessage("Не удалось отправить заявку. Попробуйте ещё раз.");
       setStatus("error");
+    } finally {
+      setTurnstileToken(null);
+      setWidgetVersion((value) => value + 1);
     }
   }
 
@@ -373,6 +384,8 @@ export default function ContactForm() {
                   </div>
                 </div>
 
+                <TurnstileWidget key={widgetVersion} onToken={setTurnstileToken} />
+
                 {status === "error" && (
                   <div
                     style={{
@@ -383,7 +396,7 @@ export default function ContactForm() {
                       fontSize: 14,
                     }}
                   >
-                    Что-то пошло не так. Попробуйте ещё раз или напишите в Telegram.
+                    {errorMessage || "Что-то пошло не так. Попробуйте ещё раз или напишите в Telegram."}
                   </div>
                 )}
 
