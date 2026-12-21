@@ -1,7 +1,44 @@
 "use client";
 import { useState, useEffect } from "react";
+import TurnstileWidget from "./TurnstileWidget";
 
 type Status = "idle" | "loading" | "success" | "error";
+
+const inputStyle = (focused: boolean) => ({
+  appearance: "none" as const,
+  padding: "14px 16px",
+  borderRadius: 12,
+  border: `1.5px solid ${focused ? "var(--accent)" : "var(--rule)"}`,
+  fontSize: 15,
+  fontFamily: "inherit",
+  color: "var(--ink)",
+  background: "var(--bg-alt)",
+  outline: "none",
+  width: "100%",
+  transition: "border-color .2s",
+});
+
+function FocusInput({ value, onChange, placeholder, type = "text" }: {
+  value: string;
+  onChange: (v: string) => void;
+  placeholder: string;
+  type?: string;
+}) {
+  const [focused, setFocused] = useState(false);
+  return <input type={type} value={value} onChange={(e) => onChange(e.target.value)}
+    placeholder={placeholder} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} style={inputStyle(focused)} />;
+}
+
+function FocusTextarea({ value, onChange, placeholder }: {
+  value: string;
+  onChange: (v: string) => void;
+  placeholder: string;
+}) {
+  const [focused, setFocused] = useState(false);
+  return <textarea value={value} onChange={(e) => onChange(e.target.value)}
+    placeholder={placeholder} rows={3} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
+    style={{ ...inputStyle(focused), resize: "vertical", minHeight: 90 }} />;
+}
 
 export default function BookingModal({
   open,
@@ -15,6 +52,9 @@ export default function BookingModal({
   const [phone, setPhone] = useState("");
   const [biz, setBiz] = useState("");
   const [status, setStatus] = useState<Status>("idle");
+  const [errorMessage, setErrorMessage] = useState("");
+  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
+  const [widgetVersion, setWidgetVersion] = useState(0);
 
   useEffect(() => {
     if (!open) {
@@ -24,6 +64,8 @@ export default function BookingModal({
         setPhone("");
         setBiz("");
         setStatus("idle");
+        setErrorMessage("");
+        setTurnstileToken(null);
       }, 250);
     }
   }, [open]);
@@ -37,80 +79,28 @@ export default function BookingModal({
   if (!open) return null;
 
   async function handleSubmit() {
+    if (!turnstileToken || status === "loading") return;
     setStatus("loading");
+    setErrorMessage("");
     try {
       const res = await fetch("/api/send-telegram", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: name.trim(), phone: phone.trim(), business: biz.trim() }),
+        body: JSON.stringify({ name: name.trim(), phone: phone.trim(), business: biz.trim(), turnstileToken }),
       });
       setStatus(res.ok ? "success" : "error");
       if (res.ok) setStep(2);
+      else {
+        const result = await res.json().catch(() => null);
+        setErrorMessage(typeof result?.error === "string" ? result.error : "Ошибка отправки. Попробуйте ещё раз.");
+      }
     } catch {
+      setErrorMessage("Ошибка отправки. Попробуйте ещё раз.");
       setStatus("error");
+    } finally {
+      setTurnstileToken(null);
+      setWidgetVersion((value) => value + 1);
     }
-  }
-
-  const inputStyle = (focused: boolean) => ({
-    appearance: "none" as const,
-    padding: "14px 16px",
-    borderRadius: 12,
-    border: `1.5px solid ${focused ? "var(--accent)" : "var(--rule)"}`,
-    fontSize: 15,
-    fontFamily: "inherit",
-    color: "var(--ink)",
-    background: "var(--bg-alt)",
-    outline: "none",
-    width: "100%",
-    transition: "border-color .2s",
-  });
-
-  function FocusInput({
-    value,
-    onChange,
-    placeholder,
-    type = "text",
-  }: {
-    value: string;
-    onChange: (v: string) => void;
-    placeholder: string;
-    type?: string;
-  }) {
-    const [focused, setFocused] = useState(false);
-    return (
-      <input
-        type={type}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        placeholder={placeholder}
-        onFocus={() => setFocused(true)}
-        onBlur={() => setFocused(false)}
-        style={inputStyle(focused)}
-      />
-    );
-  }
-
-  function FocusTextarea({
-    value,
-    onChange,
-    placeholder,
-  }: {
-    value: string;
-    onChange: (v: string) => void;
-    placeholder: string;
-  }) {
-    const [focused, setFocused] = useState(false);
-    return (
-      <textarea
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        placeholder={placeholder}
-        rows={3}
-        onFocus={() => setFocused(true)}
-        onBlur={() => setFocused(false)}
-        style={{ ...inputStyle(focused), resize: "vertical", minHeight: 90 }}
-      />
-    );
   }
 
   return (
@@ -221,9 +211,11 @@ export default function BookingModal({
               )}
             </div>
 
+            {step === 1 && <div style={{ marginTop: 14 }}><TurnstileWidget key={widgetVersion} onToken={setTurnstileToken} /></div>}
+
             {status === "error" && (
               <div style={{ marginTop: 14, padding: "10px 14px", borderRadius: 10, background: "rgba(122,32,24,.08)", color: "var(--accent)", fontSize: 13 }}>
-                Ошибка отправки. Попробуйте ещё раз.
+                {errorMessage || "Ошибка отправки. Попробуйте ещё раз."}
               </div>
             )}
 
@@ -234,7 +226,7 @@ export default function BookingModal({
                   if (step === 0) { setStep(1); }
                   else { handleSubmit(); }
                 }}
-                disabled={step === 0 ? !(name.trim() && phone.trim()) : !biz.trim() || status === "loading"}
+                disabled={step === 0 ? !(name.trim() && phone.trim()) : !biz.trim() || !turnstileToken || status === "loading"}
                 style={{
                   appearance: "none",
                   border: 0,
@@ -245,7 +237,7 @@ export default function BookingModal({
                   borderRadius: 999,
                   fontSize: 14,
                   fontWeight: 600,
-                  opacity: (step === 0 ? name.trim() && phone.trim() : biz.trim() && status !== "loading") ? 1 : 0.4,
+                  opacity: (step === 0 ? name.trim() && phone.trim() : biz.trim() && turnstileToken && status !== "loading") ? 1 : 0.4,
                   transition: "opacity .2s",
                 }}
               >
