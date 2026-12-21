@@ -1,36 +1,32 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Ramil landing
 
-## Getting Started
+Сайт на Next.js. Формы консультации отправляют заявки в Telegram через `/api/send-telegram`.
 
-First, run the development server:
+## Настройка Cloudflare Turnstile
+
+1. Создайте виджет Turnstile в Cloudflare для домена сайта. Выберите режим Managed.
+2. В Vercel откройте проект → Settings → Environment Variables.
+3. Добавьте `NEXT_PUBLIC_TURNSTILE_SITE_KEY` со значением Site Key и `TURNSTILE_SECRET_KEY` со значением Secret Key. Секретный ключ храните только на сервере.
+4. Для отправки заявок также нужны `TELEGRAM_BOT_TOKEN` и `TELEGRAM_CHAT_ID`.
+5. Выберите нужное окружение Vercel и выполните новый деплой. Публичный ключ встраивается при сборке.
+
+Обе формы требуют токен Turnstile. Сервер проверяет его у Cloudflare перед отправкой сообщения в Telegram. Для локальной разработки создайте отдельный виджет с hostname `localhost` и заполните его ключи в `.env.local`. Используйте тестовые Telegram-чаты, если не хотите отправлять проверки владельцу сайта. Вне Vercel IP в техническом логе не определяется.
+
+Публичные тестовые ключи Cloudflare возвращают упрощённый ответ без ожидаемого действия и hostname. Для полного локального запуска с текущей проверкой используйте виджет для `localhost`.
+
+## Отдельный бот технических логов
+
+Создайте бота через BotFather и добавьте его в закрытый чат или начните с ним личный диалог. В Vercel добавьте переменные окружения `LOG_TELEGRAM_BOT_TOKEN` (токен нового бота) и `LOG_TELEGRAM_CHAT_ID` (ID чата для логов). После сохранения выполните новый деплой. Основные `TELEGRAM_BOT_TOKEN` и `TELEGRAM_CHAT_ID` остаются для заявок владельцу.
+
+В чат логов приходят статус, время UTC, IP по заголовку Vercel, примерные браузер и ОС, результат Turnstile, причина и ID заявки. Имя, телефон, текст и токены в технические логи не включаются. Браузер и ОС определяются по переданному клиентом заголовку и могут быть подделаны. IP может быть персональными данными, поэтому ограничьте доступ к чату и срок хранения сообщений.
+
+При блокировках отправляется до 10 уведомлений за минуту на работающий экземпляр функции. Следующее уведомление после паузы может содержать число пропущенных событий на этом экземпляре. Экземпляры Vercel не делят счётчики, поэтому ограничение работает приблизительно. Если бот недоступен, отправка заявки в основной чат продолжится. Для событий, отклонённых инфраструктурой до вызова функции, этот журнал уведомлений не создаёт.
+
+## Локальный запуск
 
 ```bash
+npm ci
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
-
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
-
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Откройте `http://localhost:3000`.
